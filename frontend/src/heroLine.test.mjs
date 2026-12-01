@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {figurePath} from './heroLine.ts';
+test('one continuous finite stroke from left to right at every keyframe and transition',()=>{for(const [w,h,c] of [[1440,210,false],[390,166,true]])for(let ms=0;ms<24000;ms+=250){const d=figurePath(w,h,ms,c);assert.equal((d.match(/\bM\b/g)||[]).length,1);assert.ok(!/NaN|Infinity/.test(d));assert.ok(d.startsWith('M -8 '));assert.ok(d.includes((w+8).toFixed(2)));}});
+test('seamless repeat and genuine morph',()=>{assert.equal(figurePath(1440,210,0,false),figurePath(1440,210,24000,false));assert.notEqual(figurePath(1440,210,0,false),figurePath(1440,210,5000,false));});

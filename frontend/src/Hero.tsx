@@ -1,19 +1,26 @@
 import React,{useEffect,useState} from 'react';
-import {AccessibilityInfo,StyleSheet,Text,View} from 'react-native';
-import Svg,{Defs,LinearGradient,Stop,Path} from 'react-native-svg';
-// Original single-stroke line; all four motifs share eight cubic segments.
-const motifs=[
-[8,118,45,118,78,118,105,117,128,116,143,111,145,98,147,83,130,80,120,87,108,96,116,109,133,106,149,102,150,78,150,44,170,48,184,63,185,79,205,88,225,96,254,111,280,119,327,119,352,118],
-[8,118,45,118,84,118,105,114,110,114,112,96,112,80,112,40,130,24,180,24,230,24,248,40,248,80,248,96,250,114,260,114,274,114,272,81,257,81,239,81,238,112,254,117,280,119,327,119,352,118],
-[8,118,40,118,80,118,120,118,151,118,180,118,180,97,180,85,157,86,157,61,157,28,203,28,203,61,203,92,157,92,157,60,142,90,163,105,180,105,197,105,206,96,206,82,230,118,320,118,352,118],
-[8,118,40,118,80,118,100,118,100,98,100,66,100,56,140,56,220,56,260,56,260,80,260,107,260,118,235,118,213,118,210,118,210,99,210,79,210,56,195,56,173,56,173,118,230,118,320,118,352,118],
-];
-const path=(a:number[])=>'M '+a.slice(0,2).join(' ')+' '+Array.from({length:8},(_,i)=>'C '+a.slice(2+6*i,8+6*i).join(' ')).join(' ');
+import {AccessibilityInfo,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
+import Svg,{Defs,LinearGradient,RadialGradient,Stop,Path,Rect} from 'react-native-svg';
+import {figurePath} from './heroLine';
+
+export function NavGradient({selected}:{selected:boolean}){
+ return <View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width="100%" height="100%" viewBox="0 0 200 60" preserveAspectRatio="none"><Defs><LinearGradient id="nav" x1="0%" y1="0%" x2="100%" y2="100%"><Stop offset="0%" stopColor={selected?'#73207e':'#350d49'}/><Stop offset="100%" stopColor={selected?'#963a8a':'#60176b'}/></LinearGradient></Defs><Rect width="200" height="60" fill="url(#nav)"/></Svg></View>;
+}
 export function Hero({title,subtitle,home}:{title:string;subtitle:string;home:boolean}){
+ const {width}=useWindowDimensions();const compact=width<720;
+ const h=home?(compact?166:210):(compact?108:128);
  const [frame,setFrame]=useState(0);const [reduced,setReduced]=useState(true);
  useEffect(()=>{let mounted=true;void AccessibilityInfo.isReduceMotionEnabled().then(x=>{if(mounted)setReduced(x);}).catch(()=>{});const sub=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduced);return()=>{mounted=false;sub.remove();};},[]);
- useEffect(()=>{if(!home||reduced)return;const t=setInterval(()=>setFrame(x=>(x+1)%240),50);return()=>clearInterval(t);},[home,reduced]);
- const i=Math.floor(frame/60),f=Math.max(0,(frame%60-34)/26),k=f*f*(3-2*f);const a=motifs[i].map((v,j)=>v+(motifs[(i+1)%4][j]-v)*k);
- return <View style={[s.hero,home&&s.home]}><Text style={[s.title,home&&s.homeTitle]}>{title}</Text><Text style={s.subtitle}>{subtitle}</Text>{home&&<Svg width="100%" height={128} viewBox="0 0 360 128"><Defs><LinearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="0%"><Stop offset="0%" stopColor="#956234"/><Stop offset="45%" stopColor="#e9c78d"/><Stop offset="100%" stopColor="#b98144"/></LinearGradient></Defs><Path d={path(a)} fill="none" stroke="url(#gold)" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round"/></Svg>}</View>;
+ useEffect(()=>{if(!home||reduced){setFrame(0);return;}let handle:number;let start:number|undefined;const tick=(now:number)=>{if(start===undefined)start=now;setFrame((now-start)%24000);handle=requestAnimationFrame(tick);};handle=requestAnimationFrame(tick);return()=>cancelAnimationFrame(handle);},[home,reduced]);
+ return <View style={[s.hero,{height:h}]}>
+  <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+   <Svg width="100%" height="100%" viewBox="0 0 1200 220" preserveAspectRatio="none"><Defs>
+    <LinearGradient id="base" x1="0%" y1="20%" x2="100%" y2="90%"><Stop offset="0%" stopColor="#2b0b42"/><Stop offset="47%" stopColor="#55136e"/><Stop offset="76%" stopColor={home?'#8a326f':'#66266d'}/><Stop offset="100%" stopColor={home?'#be6762':'#793477'}/></LinearGradient>
+    <RadialGradient id="sunset" cx="98%" cy="112%" rx="62%" ry="115%"><Stop offset="0%" stopColor="#ffc17a"/><Stop offset="30%" stopColor="#ee975e"/><Stop offset="65%" stopColor="#c25970" stopOpacity=".78"/><Stop offset="100%" stopColor="#8d367c" stopOpacity="0"/></RadialGradient>
+   </Defs><Rect width="1200" height="220" fill="url(#base)"/>{home&&<Rect width="1200" height="220" fill="url(#sunset)"/>}</Svg>
+  </View>
+  {home&&<View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width="100%" height="100%" viewBox={`0 0 ${Math.max(width,320)} ${h}`} preserveAspectRatio="none"><Defs><LinearGradient id="lineGold" x1="0%" y1="0%" x2="100%" y2="0%"><Stop offset="0%" stopColor="#c39051" stopOpacity=".64"/><Stop offset="46%" stopColor="#e9b86b"/><Stop offset="76%" stopColor="#ffe1a3"/><Stop offset="100%" stopColor="#f7d49b"/></LinearGradient></Defs><Path d={figurePath(Math.max(width,320),h,frame,compact)} fill="none" stroke="url(#lineGold)" strokeWidth={compact?1.35:1.55} strokeLinecap="round" strokeLinejoin="round"/></Svg></View>}
+  <View style={[s.words,compact&&s.wordsCompact]}><Text style={[s.title,home&&s.homeTitle,compact&&s.titleCompact]}>{title}</Text><Text style={s.subtitle}>{subtitle}</Text></View>
+ </View>;
 }
-const s=StyleSheet.create({hero:{backgroundColor:'#432353',borderRadius:18,padding:24,overflow:'hidden',gap:8},home:{backgroundColor:'#32193f',paddingBottom:0},title:{color:'#fff8ef',fontSize:29,fontWeight:'700'},homeTitle:{fontSize:36},subtitle:{color:'#e4cba9',fontSize:14,lineHeight:22}});
+const s=StyleSheet.create({hero:{width:'100%',backgroundColor:'#39104f',overflow:'hidden',justifyContent:'flex-start'},words:{paddingHorizontal:40,paddingTop:30,gap:5,width:'100%',maxWidth:1500,alignSelf:'center'},wordsCompact:{paddingHorizontal:20,paddingTop:20},title:{color:'#fff8ef',fontSize:32,fontWeight:'600',lineHeight:39},homeTitle:{fontSize:40,lineHeight:48},titleCompact:{fontSize:31,lineHeight:38},subtitle:{color:'#f5e1cc',fontSize:15,lineHeight:22}});
