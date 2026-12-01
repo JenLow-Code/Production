@@ -9,3 +9,8 @@ ALLOWED_ORIGIN = "https://production.jenlow.net,https://jenlow-production.pages.
 binding = "SECURITY"
 service = "jenlow-security"
 entrypoint = "ProductionSecurity"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "core"
+database_id = "849e6b04-0672-4240-8eeb-35ad3acb8dcf"
