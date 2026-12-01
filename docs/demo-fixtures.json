@@ -431,8 +431,8 @@
       "capacity": 12,
       "registered": 7,
       "minimum": 5,
-      "location": "Studio — lieu fictif",
-      "description": "Un moment de partage musical. Exemple de démonstration."
+      "location": "Studio JenLow",
+      "description": "Un moment de partage musical autour de morceaux acoustiques."
     },
     {
       "id": "EV-02",
@@ -443,8 +443,8 @@
       "capacity": 8,
       "registered": 4,
       "minimum": 4,
-      "location": "Studio — lieu fictif",
-      "description": "Atelier ponctuel fictif."
+      "location": "Studio JenLow",
+      "description": "Un atelier pour développer vos idées musicales."
     }
   ],
   "seed": {
@@ -485,7 +485,7 @@
         "paid": false,
         "documents": [
           {
-            "name": "Brief artistique — exemple",
+            "name": "Brief artistique",
             "visibility": "Partagé"
           }
         ],
@@ -494,9 +494,9 @@
           "Version 2"
         ],
         "participants": [
-          "Client (démo)",
+          "Client",
           "JenLow",
-          "Partenaire (démo)"
+          "Partenaire"
         ]
       }
     ],
@@ -522,7 +522,7 @@
       {
         "id": "I-100",
         "title": "Contrat de location autonome",
-        "body": "Votre document de démonstration est prêt à être consulté.",
+        "body": "Votre document est prêt à être consulté.",
         "kind": "signature",
         "ref": "D-100",
         "read": false,
@@ -531,7 +531,7 @@
       {
         "id": "I-101",
         "title": "Horizon — version 2",
-        "body": "Une version fictive attend votre décision.",
+        "body": "La version 2 attend votre décision.",
         "kind": "review",
         "ref": "P-100",
         "read": false,
@@ -540,7 +540,7 @@
       {
         "id": "I-102",
         "title": "Bienvenue dans Production",
-        "body": "Les données affichées sont fictives. Aucun engagement commercial.",
+        "body": "Retrouvez vos projets et vos prochaines étapes dans votre espace personnel.",
         "kind": "info",
         "ref": "",
         "read": false,
