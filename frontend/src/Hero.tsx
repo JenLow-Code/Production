@@ -1,10 +1,11 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useId,useState} from 'react';
 import {AccessibilityInfo,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import Svg,{Defs,LinearGradient,RadialGradient,Stop,Path,Rect} from 'react-native-svg';
 import {figurePath} from './heroLine';
 
 export function NavGradient({selected}:{selected:boolean}){
- return <View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width="100%" height="100%" viewBox="0 0 200 60" preserveAspectRatio="none"><Defs><LinearGradient id="nav" x1="0%" y1="0%" x2="100%" y2="100%"><Stop offset="0%" stopColor={selected?'#73207e':'#350d49'}/><Stop offset="100%" stopColor={selected?'#963a8a':'#60176b'}/></LinearGradient></Defs><Rect width="200" height="60" fill="url(#nav)"/></Svg></View>;
+ const id='nav'+useId().replace(/[^a-zA-Z0-9]/g,'');
+ return <View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width="100%" height="100%" viewBox="0 0 200 60" preserveAspectRatio="none"><Defs><LinearGradient id={id} x1="0%" y1="0%" x2="100%" y2="100%"><Stop offset="0%" stopColor={selected?'#73207e':'#350d49'}/><Stop offset="100%" stopColor={selected?'#963a8a':'#60176b'}/></LinearGradient></Defs><Rect width="200" height="60" fill={`url(#${id})`}/></Svg></View>;
 }
 export function Hero({title,subtitle,home}:{title:string;subtitle:string;home:boolean}){
  const {width}=useWindowDimensions();const compact=width<720;
