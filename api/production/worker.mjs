@@ -25,6 +25,7 @@ export function submitCart(state,services,contracts){
   if(!item.answers||typeof item.answers!=='object'||Array.isArray(item.answers))err('invalid_answers');
   const answers={};
   for(const field of sv.fields){const value=item.answers[field];if(value!==undefined&&(typeof value!=='string'||value.length>4000))err('invalid_answers');if(!field.includes('facultatif')&&(!value||!value.trim()))err('missing_answers');if(value)answers[field]=value.trim();}
+  if(sv.id==='JL-01'&&(!/^\d+$/.test(answers['Nombre de personnes']||'')||Number(answers['Nombre de personnes'])<1||Number(answers['Nombre de personnes'])>999))err('invalid_people');
   if(!validSlot(sv,item.slot))err('invalid_slot');
   if(sv.kind==='studio'&&state.requests.some(r=>r.status==='confirmed'&&r.slot===item.slot&&['JL-01','JL-02'].includes(r.serviceId)))err('slot_unavailable');
   return {id:crypto.randomUUID(),serviceId:sv.id,title:sv.title,status:['distribution','quote','eventquote'].includes(sv.kind)?'consultation':sv.kind==='subscription'?'offer':'signature',answers,slot:typeof item.slot==='string'?item.slot:'',amount:sv.amount,caution:sv.caution,deposit:sv.deposit};
@@ -64,6 +65,32 @@ export function advanceRequest(state,services,command){
  return {...state,requests:state.requests.map(q=>q.id===r.id?{...changed,status:next}:q),projects,agenda,inbox:[msg(title,body,kind,r.id),...state.inbox.map(z=>z.id===m.id?{...z,read:true,done:true}:z)]};
 }
 
+const COUNTRY_CODES=new Set('AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'.split(' '));
+const countryNames=new Intl.DisplayNames(['fr'],{type:'region'});
+const englishNames=new Intl.DisplayNames(['en'],{type:'region'});
+export function countryCode(value){
+ const normalized=value.trim().toUpperCase();
+ if(COUNTRY_CODES.has(normalized))return normalized;
+ for(const code of COUNTRY_CODES)if(countryNames.of(code)?.toUpperCase()===normalized||englishNames.of(code)?.toUpperCase()===normalized)return code;
+ return '';
+}
+const vatPatterns={AT:/^ATU\d{8}$/,BE:/^BE[01]\d{9}$/,BG:/^BG\d{9,10}$/,CY:/^CY\d{8}[A-Z]$/,CZ:/^CZ\d{8,10}$/,DE:/^DE\d{9}$/,DK:/^DK\d{8}$/,EE:/^EE\d{9}$/,EL:/^EL\d{9}$/,ES:/^ES[A-Z0-9]\d{7}[A-Z0-9]$/,FI:/^FI\d{8}$/,FR:/^FR[0-9A-HJ-NP-Z]{2}\d{9}$/,HR:/^HR\d{11}$/,HU:/^HU\d{8}$/,IE:/^IE(?:\d{7}[A-Z]{1,2}|\d[A-Z0-9+]\d{5}[A-Z])$/,IT:/^IT\d{11}$/,LT:/^LT(?:\d{9}|\d{12})$/,LU:/^LU\d{8}$/,LV:/^LV\d{11}$/,MT:/^MT\d{8}$/,NL:/^NL\d{9}B\d{2}$/,PL:/^PL\d{10}$/,PT:/^PT\d{9}$/,RO:/^RO\d{2,10}$/,SE:/^SE\d{12}$/,SI:/^SI\d{8}$/,SK:/^SK\d{10}$/,GB:/^GB(?:\d{9}|\d{12}|(?:GD|HA)\d{3})$/,XI:/^XI(?:\d{9}|\d{12})$/,NO:/^NO\d{9}MVA$/};
+export function normalizeVat(value){
+ const v=value.toUpperCase().replace(/[\s.\-]/g,'');
+ if(!v)return '';
+ if(/^CHE\d{9}(TVA|IVA|MWST)$/.test(v))return v;
+ return vatPatterns[v.slice(0,2)]?.test(v)?v:null;
+}
+export function normalizeBilling(body){
+ const out={...body};for(const k of Object.keys(out))out[k]=out[k].trim();
+ const country=countryCode(out.country);
+ if(!country)err('invalid_country');out.country=country;
+ const vat=normalizeVat(out.vat_number);if(vat===null)err('invalid_vat');out.vat_number=vat;
+ if(!out.first_name||!out.last_name||!out.address_line1||!out.city||!out.postal_code)err('missing_billing');
+ if(country==='FR'&&!/^\d{5}$/.test(out.postal_code)||country==='CH'&&!/^\d{4}$/.test(out.postal_code)||country==='DE'&&!/^\d{5}$/.test(out.postal_code))err('invalid_postal');
+ return out;
+}
+
 const EMPTY={requests:[],projects:[],agenda:[],inbox:[],registrations:[],profile:{name:'',billing:'',crossBranch:false},admin:[],cart:[]};
 const billingFields=['first_name','last_name','address_line1','address_line2','postal_code','city','country','company','vat_number'];
 const emptyBilling=()=>Object.fromEntries(billingFields.map(k=>[k,'']));
@@ -83,13 +110,28 @@ async function workspace(request,env,user,path,json,error){
  if(path==='/profile/billing'){
   if(request.method==='GET'){
    const row=await db.prepare('SELECT first_name,last_name,address_line1,address_line2,postal_code,city,country,company,vat_number FROM prod_billing_profiles WHERE profile_id=?').bind(profile).first();
-   return json({data:row||emptyBilling()});
+   return json({data:row?{...row,country:countryCode(row.country)||''}:emptyBilling()});
   }
   let body;try{body=await readJson(request);}catch{return error('invalid_input',400);}
   if(!body||Object.keys(body).some(k=>!billingFields.includes(k))||!billingFields.every(k=>typeof body[k]==='string'&&body[k].length<=(k==='address_line1'||k==='address_line2'?250:120)))return error('invalid_input',400);
-  const vals=billingFields.map(k=>body[k].trim());
+  let normalized;try{normalized=normalizeBilling(body);}catch(e){return error(e.code||'invalid_input',400);}const vals=billingFields.map(k=>normalized[k]);
   await db.prepare('INSERT INTO prod_billing_profiles (profile_id,first_name,last_name,address_line1,address_line2,postal_code,city,country,company,vat_number) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(profile_id) DO UPDATE SET first_name=excluded.first_name,last_name=excluded.last_name,address_line1=excluded.address_line1,address_line2=excluded.address_line2,postal_code=excluded.postal_code,city=excluded.city,country=excluded.country,company=excluded.company,vat_number=excluded.vat_number,updated_at=CURRENT_TIMESTAMP').bind(profile,...vals).run();
   return json({data:Object.fromEntries(billingFields.map((k,i)=>[k,vals[i]]))});
+ }
+ if(path==='/availability'){
+  const q=new URL(request.url).searchParams,id=q.get('service'),date=q.get('date');
+  if(!date||!/^\d{4}-\d{2}-\d{2}$/.test(date))return error('invalid_slot',400);
+  const day=new Date(date+'T12:00:00Z');if(!Number.isFinite(day.getTime())||day.toISOString().slice(0,10)!==date)return error('invalid_slot',400);
+  const catalog=await db.prepare('SELECT payload FROM prod_catalog WHERE id=?').bind(id).first();
+  if(!catalog)return error('service_unavailable',404);
+  const service=JSON.parse(catalog.payload);
+  if(!['studio','distribution','quote','eventquote'].includes(service.kind))return error('invalid_slot',400);
+  const row=await db.prepare('SELECT payload FROM prod_preview_workspaces WHERE profile_id=?').bind(profile).first();
+  const state=row?JSON.parse(row.payload):EMPTY;
+  const now=new Date();const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Paris',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(now);const part=k=>parts.find(p=>p.type===k)?.value||'';
+  const today=part('year')+'-'+part('month')+'-'+part('day'),nowTime=part('hour')+':'+part('minute');
+  const slots=Array.from({length:24},(_,h)=>date+' '+String(h).padStart(2,'0')+':00').filter(slot=>validSlot(service,slot)&&(date>today||date===today&&slot.slice(11)>nowTime)&&!state.requests.some(r=>r.status==='confirmed'&&r.slot===slot&&(service.kind!=='studio'||['JL-01','JL-02'].includes(r.serviceId))));
+  return json({data:slots});
  }
  if(path==='/cart/submit'||path==='/requests/advance'){
   let command;try{command=await readJson(request);}catch{return error('invalid_input',400);}
@@ -141,7 +183,7 @@ export async function handle(request,env){
  const error=(code,status)=>json({error:{code,requestId}},status);
  if(origin&&!allowed)return error('origin_not_allowed',403);
  const path=url.pathname;
- const isWorkspace=['/demo/overview','/workspace','/profile/billing','/cart/submit','/requests/advance'].includes(path);
+ const isWorkspace=['/demo/overview','/workspace','/profile/billing','/cart/submit','/requests/advance','/availability'].includes(path);
  const methodAllowed=path==='/profile/billing'?['GET','POST']:['/workspace','/cart/submit','/requests/advance'].includes(path)?['POST']:['GET'];
  const route=isWorkspace?[request.method,'/v1/auth/me']:routes.get(path);
  if(request.method==='OPTIONS')return route?finish(new Response(null,{status:204})):error('route_not_found',404);

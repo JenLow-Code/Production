@@ -28,7 +28,7 @@ test('real SQLite schema: seeds, isolated profile billing, cart and request tran
  const confirmed=await call('/requests/advance','a',{revision:3,messageId:pay.id});assert.equal(confirmed.status,200);assert.equal(confirmed.body.state.requests[0].status,'confirmed');
  assert.equal((await call('/requests/advance','a',{revision:4,messageId:pay.id})).status,400);
  assert.equal((await call('/demo/overview','b')).body.data.state.requests.length,b.body.data.state.requests.length);
- const fields={first_name:'Test',last_name:'Client',address_line1:'Rue de test',address_line2:'',postal_code:'00000',city:'Ville test',country:'France',company:'',vat_number:''};
+ const fields={first_name:'Test',last_name:'Client',address_line1:'Rue de test',address_line2:'',postal_code:'00000',city:'Ville test',country:'FR',company:'',vat_number:''};
  assert.equal((await call('/profile/billing','a',fields)).status,200);
  assert.deepEqual((await call('/profile/billing','a')).body.data,fields);
  assert.equal((await call('/profile/billing','b')).body.data.first_name,'');
