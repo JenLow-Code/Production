@@ -1,0 +1,7 @@
+-- Additive Production migration; do not replay legacy Core migrations.
+CREATE TABLE IF NOT EXISTS prod_catalog (id TEXT PRIMARY KEY, sort_order INTEGER NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload)));
+CREATE TABLE IF NOT EXISTS prod_contract_refs (id TEXT PRIMARY KEY, sort_order INTEGER NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload)));
+CREATE TABLE IF NOT EXISTS prod_preview_events (id TEXT PRIMARY KEY, sort_order INTEGER NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload)));
+CREATE TABLE IF NOT EXISTS prod_preview_seed (id TEXT PRIMARY KEY, payload TEXT NOT NULL CHECK(json_valid(payload)));
+CREATE TABLE IF NOT EXISTS prod_preview_workspaces (profile_id TEXT PRIMARY KEY REFERENCES product_profiles(id) ON DELETE CASCADE, revision INTEGER NOT NULL DEFAULT 0, payload TEXT NOT NULL CHECK(json_valid(payload)), updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS prod_billing_profiles (profile_id TEXT PRIMARY KEY REFERENCES product_profiles(id) ON DELETE CASCADE, first_name TEXT NOT NULL DEFAULT '', last_name TEXT NOT NULL DEFAULT '', address_line1 TEXT NOT NULL DEFAULT '', address_line2 TEXT NOT NULL DEFAULT '', postal_code TEXT NOT NULL DEFAULT '', city TEXT NOT NULL DEFAULT '', country TEXT NOT NULL DEFAULT '', company TEXT NOT NULL DEFAULT '', vat_number TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
