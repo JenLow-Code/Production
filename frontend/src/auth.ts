@@ -5,6 +5,7 @@ import {createClient, type Session} from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 
+declare const process: {env: Record<string,string|undefined>};
 const url=process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://ldliraxelqftisjofwgv.supabase.co';
 const key=process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_cpxxQyXcEYEy3mwWAaTG9w_QNFg9tC9';
 const api=(process.env.EXPO_PUBLIC_API_URL || 'https://api-production.jenlow.net').replace(/\/$/,'');
