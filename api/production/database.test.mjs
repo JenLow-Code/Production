@@ -38,3 +38,22 @@ test('real SQLite schema: seeds, isolated profile billing, cart and request tran
  assert.equal((await call('/profile/billing','a')).body.data.first_name,'Test');
  const clean=await call('/demo/overview','a');assert.equal(clean.body.data.state.requests.length,0);assert.equal(clean.body.data.events.length,0);assert.equal(clean.body.data.services.length,11);
  }finally{sqlite.close();}});
+
+test('date-specific availability uses D1 catalogue and the authenticated workspace',async()=>{const {sqlite,call}=setup();try{
+ sqlite.exec(readFileSync(new URL('./migrations/0003_autonomous_questionnaire.sql',import.meta.url),'utf8'));
+ const a=await call('/demo/overview');assert.equal(a.body.data.services.find(v=>v.id==='JL-01').fields.length,1);
+ const d=new Date();d.setUTCDate(d.getUTCDate()+14);while(d.getUTCDay()!==6)d.setUTCDate(d.getUTCDate()+1);const date=d.toISOString().slice(0,10);
+ const path='/availability?service=JL-01&date='+date;
+ const avail=await call(path);assert.equal(avail.status,200);assert.ok(avail.body.data.includes(date+' 08:00'));
+ const state=a.body.data.state;state.requests.push({id:'local-confirmed',serviceId:'JL-02',status:'confirmed',slot:date+' 08:00'});
+ assert.equal((await call('/workspace','a',{revision:0,state})).status,200);
+ assert.ok(!(await call(path)).body.data.includes(date+' 08:00'));
+ assert.ok((await call(path,'b')).body.data.includes(date+' 08:00'));
+ assert.equal((await call(path,'network')).status,401);
+ assert.equal((await call('/availability?service=JL-01&date=2026-02-31')).status,400);
+ const billing={first_name:'Test',last_name:'Client',address_line1:'Rue de test',address_line2:'',postal_code:'75001',city:'Paris',country:'Atlantis',company:'',vat_number:''};
+ assert.equal((await call('/profile/billing','a',billing)).status,400);
+ assert.equal((await call('/profile/billing','a',{...billing,country:'FR',vat_number:'FRABC'})).status,400);
+ assert.equal((await call('/profile/billing','a',{...billing,country:'FR',vat_number:'FR 12 123456789'})).status,200);
+ assert.equal((await call('/profile/billing','a')).body.data.vat_number,'FR12123456789');
+ }finally{sqlite.close();}});
