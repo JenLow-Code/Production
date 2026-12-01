@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test api/production/worker.test.mjs
+      - run: node --test api/production/worker.test.mjs api/production/database.test.mjs
       - run: node --experimental-strip-types --test frontend/src/callback.test.mjs frontend/src/heroLine.test.mjs
       - run: npm install
         working-directory: frontend
