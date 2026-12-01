@@ -1,3 +1,69 @@
+// Preview-only transition engine. No real payment, signature, booking or role grants.
+const err=(code)=>{const e=new Error(code);e.code=code;throw e;};
+const msg=(title,body,kind,ref)=>({id:crypto.randomUUID(),title,body,kind,ref,read:false,done:kind==='info'});
+const money=n=>n===null?'Sur demande':n.toLocaleString('fr-FR')+' €';
+const studio=[[8,11,14,17],[8,11,14],[8,11,14,17],[8,11,14,17,20],[8,11,14,17,20],[8,11,14,17,20],[14,17]];
+const accompanied=[[17],[],[17],[17,20],[14,17,20],[8,11,14,17,20],[14,17]];
+function validSlot(service,slot){
+ if(!['studio','distribution','quote','eventquote'].includes(service.kind))return true;
+ if(typeof slot!=='string'||!/^\d{4}-\d{2}-\d{2} \d{2}:00$/.test(slot))return false;
+ const [date,time]=slot.split(' '),d=new Date(date+'T12:00:00Z');if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,10)!==date)return false;
+ const day=(d.getUTCDay()+6)%7,h=Number(time.slice(0,2));
+ if(service.kind==='studio')return (service.id==='JL-01'?studio:accompanied)[day].includes(h);
+ if(service.kind==='distribution')return [2,3].includes(day)&&[9,11,14,16].includes(h);
+ let hours=[[19],[],[19],[19],[14,16],[14,16],[14,16]][day];
+ if(service.kind==='eventquote'&&[2,3].includes(day))hours=[9,11,14,16,...hours];
+ return hours.includes(h);
+}
+export function submitCart(state,services,contracts){
+ if(!state.cart.length)err('cart_empty');
+ if(state.cart.length>30)err('cart_limit');
+ const requests=state.cart.map(item=>{
+  let sv=services.find(v=>v.id===item.serviceId);
+  if(!sv&&item.serviceId==='JL-12'){const c=contracts.find(v=>v.id==='JL-12');if(c)sv={...c,kind:'subscription',amount:null,caution:66,deposit:0};}
+  if(!sv)err('service_unavailable');
+  if(!item.answers||typeof item.answers!=='object'||Array.isArray(item.answers))err('invalid_answers');
+  const answers={};
+  for(const field of sv.fields){const value=item.answers[field];if(value!==undefined&&(typeof value!=='string'||value.length>4000))err('invalid_answers');if(!field.includes('facultatif')&&(!value||!value.trim()))err('missing_answers');if(value)answers[field]=value.trim();}
+  if(!validSlot(sv,item.slot))err('invalid_slot');
+  if(sv.kind==='studio'&&state.requests.some(r=>r.status==='confirmed'&&r.slot===item.slot&&['JL-01','JL-02'].includes(r.serviceId)))err('slot_unavailable');
+  return {id:crypto.randomUUID(),serviceId:sv.id,title:sv.title,status:['distribution','quote','eventquote'].includes(sv.kind)?'consultation':sv.kind==='subscription'?'offer':'signature',answers,slot:typeof item.slot==='string'?item.slot:'',amount:sv.amount,caution:sv.caution,deposit:sv.deposit};
+ });
+ return {...state,cart:[],requests:[...requests,...state.requests],inbox:[...requests.map(r=>msg(r.title,r.status==='consultation'?'Consultation à confirmer.':r.status==='offer'?'Votre demande est en cours d’étude.':'Votre récapitulatif contractuel est prêt.',r.status,r.id)),...state.inbox]};
+}
+function projectFor(r){return {id:crypto.randomUUID(),requestId:r.id,title:r.answers[Object.keys(r.answers)[0]]||r.title,serviceId:r.serviceId,status:'En cours',stage:'Préparation',corrections:0,directions:0,accepted:false,paid:false,documents:[],versions:[],participants:['Client','JenLow']};}
+function agendaFor(r){const [date,time]=r.slot.split(' ');const end=['JL-01','JL-02'].includes(r.serviceId)?String(Number(time.slice(0,2))+3).padStart(2,'0')+':00':'À définir';return {id:crypto.randomUUID(),title:r.title,date,time:time+'–'+end,type:'Production',personal:false};}
+export function advanceRequest(state,services,command){
+ const m=state.inbox.find(x=>x.id===command.messageId&&!x.done);
+ if(!m)err('action_unavailable');
+ const r=state.requests.find(x=>x.id===m.ref);
+ if(!r||r.status!==(m.kind==='translation-review'?'review':m.kind))err('invalid_transition');
+ const sv=services.find(x=>x.id===r.serviceId);
+ const serviceKind=sv?.kind||(r.serviceId==='JL-12'?'subscription':'');
+ let next,kind,title,body,changed={...r},createProject=false,addAgenda=false;
+ switch(m.kind){
+ case 'signature':
+  if(r.amount===null)err('quote_required');
+  if(r.amount===0){next='confirmed';kind='info';title='Accord enregistré';body='Aucun paiement.';}
+  else{next='payment';kind='payment';title='Règlement simulé — '+r.title;body=r.caution?'Prix + dépôt : '+money(r.amount+r.caution):r.deposit?'Acompte : '+money(r.deposit):money(r.amount);}break;
+ case 'consultation':
+  next=serviceKind==='distribution'?'signature':'offer';kind=next;title='Entretien — '+r.title;body=serviceKind==='distribution'?'Consultation confirmée ; signature puis acompte.':'Préparation de l’offre par JenLow.';createProject=serviceKind==='eventquote';break;
+ case 'offer':
+  if(r.amount===null){const amount=command.offerAmount;if(typeof amount!=='number'||!Number.isFinite(amount)||amount<=0||amount>1000000||Math.abs(amount*100-Math.round(amount*100))>1e-6)err('invalid_quote');changed.amount=amount;if(serviceKind==='quote'){const first=command.firstPayment;if(typeof first!=='number'||!Number.isFinite(first)||first<=0||first>amount||Math.abs(first*100-Math.round(first*100))>1e-6)err('invalid_first_payment');changed.deposit=first;}}
+  next='signature';kind='signature';title='Récapitulatif — '+r.title;body='Consultez les conditions du scénario avant de simuler la signature.';break;
+ case 'payment':
+  if(serviceKind==='studio'&&r.slot&&state.requests.some(x=>x.id!==r.id&&x.status==='confirmed'&&x.slot===r.slot&&['JL-01','JL-02'].includes(x.serviceId)))err('slot_unavailable');
+  next=serviceKind==='studio'||serviceKind==='subscription'?'confirmed':serviceKind==='translation'?'translation':'active';kind=next==='translation'?'translation':'info';title=next==='translation'?'Traduction en traitement':'Confirmation';body=next==='translation'?'Délai de référence : 48 h après validation du dossier.':'Règlement simulé, aucun débit réel.';createProject=['deposit','distribution','quote'].includes(serviceKind);addAgenda=['studio','distribution'].includes(serviceKind);break;
+ case 'translation':next='review';kind='translation-review';title='Traduction livrée';body='Exemple de traduction à valider.';break;
+ case 'translation-review':next='completed';kind='info';title='Traduction validée';body='Aucun projet créé.';break;
+ default:err('invalid_transition');
+ }
+ let projects=state.projects,agenda=state.agenda;
+ if(createProject&&!projects.some(p=>p.requestId===r.id))projects=[...projects,projectFor(changed)];
+ if(addAgenda&&r.slot&&!agenda.some(a=>a.date+' '+a.time.split('–')[0]===r.slot))agenda=[...agenda,agendaFor(r)];
+ return {...state,requests:state.requests.map(q=>q.id===r.id?{...changed,status:next}:q),projects,agenda,inbox:[msg(title,body,kind,r.id),...state.inbox.map(z=>z.id===m.id?{...z,read:true,done:true}:z)]};
+}
+
 const EMPTY={requests:[],projects:[],agenda:[],inbox:[],registrations:[],profile:{name:'',billing:'',crossBranch:false},admin:[],cart:[]};
 const billingFields=['first_name','last_name','address_line1','address_line2','postal_code','city','country','company','vat_number'];
 const emptyBilling=()=>Object.fromEntries(billingFields.map(k=>[k,'']));
@@ -24,6 +90,18 @@ async function workspace(request,env,user,path,json,error){
   const vals=billingFields.map(k=>body[k].trim());
   await db.prepare('INSERT INTO prod_billing_profiles (profile_id,first_name,last_name,address_line1,address_line2,postal_code,city,country,company,vat_number) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(profile_id) DO UPDATE SET first_name=excluded.first_name,last_name=excluded.last_name,address_line1=excluded.address_line1,address_line2=excluded.address_line2,postal_code=excluded.postal_code,city=excluded.city,country=excluded.country,company=excluded.company,vat_number=excluded.vat_number,updated_at=CURRENT_TIMESTAMP').bind(profile,...vals).run();
   return json({data:Object.fromEntries(billingFields.map((k,i)=>[k,vals[i]]))});
+ }
+ if(path==='/cart/submit'||path==='/requests/advance'){
+  let command;try{command=await readJson(request);}catch{return error('invalid_input',400);}
+  if(!command||!Number.isSafeInteger(command.revision)||command.revision<0)return error('invalid_input',400);
+  const row=await db.prepare('SELECT revision,payload FROM prod_preview_workspaces WHERE profile_id=?').bind(profile).first();
+  if(!row||row.revision!==command.revision)return error('workspace_conflict',409);
+  const [services,contracts]=await Promise.all([db.prepare('SELECT payload FROM prod_catalog ORDER BY sort_order').all(),db.prepare('SELECT payload FROM prod_contract_refs ORDER BY sort_order').all()]);
+  let next;try{const current=JSON.parse(row.payload);next=path==='/cart/submit'?submitCart(current,services.results.map(r=>JSON.parse(r.payload)),contracts.results.map(r=>JSON.parse(r.payload))):advanceRequest(current,services.results.map(r=>JSON.parse(r.payload)),command);}catch(e){return error(typeof e.code==='string'?e.code:'invalid_transition',400);}
+  if(!validState(next)||new TextEncoder().encode(JSON.stringify(next)).length>256000)return error('workspace_limit',400);
+  const result=await db.prepare('UPDATE prod_preview_workspaces SET payload=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE profile_id=? AND revision=?').bind(JSON.stringify(next),profile,command.revision).run();
+  if(result.meta?.changes!==1)return error('workspace_conflict',409);
+  return json({state:next,revision:command.revision+1});
  }
  if(path==='/workspace'){
   let body;try{body=await readJson(request);}catch{return error('invalid_input',400);}
@@ -63,8 +141,8 @@ export async function handle(request,env){
  const error=(code,status)=>json({error:{code,requestId}},status);
  if(origin&&!allowed)return error('origin_not_allowed',403);
  const path=url.pathname;
- const isWorkspace=['/demo/overview','/workspace','/profile/billing'].includes(path);
- const methodAllowed=path==='/profile/billing'?['GET','POST']:path==='/workspace'?['POST']:['GET'];
+ const isWorkspace=['/demo/overview','/workspace','/profile/billing','/cart/submit','/requests/advance'].includes(path);
+ const methodAllowed=path==='/profile/billing'?['GET','POST']:['/workspace','/cart/submit','/requests/advance'].includes(path)?['POST']:['GET'];
  const route=isWorkspace?[request.method,'/v1/auth/me']:routes.get(path);
  if(request.method==='OPTIONS')return route?finish(new Response(null,{status:204})):error('route_not_found',404);
  if(url.pathname==='/health'&&request.method==='GET')return json({status:env.SECURITY?'ok':'unavailable',product:'production',security:env.SECURITY?'bound':'not_configured'},env.SECURITY?200:503);
