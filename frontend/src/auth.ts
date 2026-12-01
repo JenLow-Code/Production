@@ -23,7 +23,7 @@ async function request(path:string,token:string,method='GET'){
   const ctrl=new AbortController();const timeout=setTimeout(()=>ctrl.abort(),12000);
   try{
     const response=await fetch(api+path,{method,signal:ctrl.signal,headers:{Authorization:'Bearer '+token,Accept:'application/json'}});
-    if(!response.ok)throw new Error('Vérification JenLow indisponible ('+response.status+').');
+    if(!response.ok){const body=await response.json().catch(()=>null);const raw=typeof body?.error==='string'?body.error:body?.error?.code;const code=typeof raw==='string'&&/^[a-z][a-z0-9_]{0,63}$/.test(raw)?raw:'http_'+response.status;throw new Error('Vérification JenLow ('+(path.includes('exchange')?'échange':'identité')+' : '+code+').');}
     return await response.json();
   }finally{clearTimeout(timeout);}
 }
@@ -43,10 +43,10 @@ export function callbackUrl(){
 }
 export async function finishCallback(url:string){
   const parsed=new URL(url);const code=parsed.searchParams.get('code');
-  if(parsed.searchParams.has('error'))throw new Error('Connexion Google non terminée.');
+  if(parsed.searchParams.has('error')||parsed.searchParams.has('error_code')||new URLSearchParams(parsed.hash.slice(1)).has('error'))throw new Error('Google a refusé la connexion. Relancez une nouvelle tentative.');
   if(!code)return false;
   const {error}=await supabase.auth.exchangeCodeForSession(code);
-  if(error)throw new Error('Connexion non confirmée. Veuillez réessayer.');
+  if(error)throw new Error(/verifier|pkce/i.test(error.message)?'Session Google expirée ou navigateur différent. Relancez Google dans cet onglet.':'Échange Google non confirmé. Relancez la connexion.');
   return true;
 }
 export async function google(){

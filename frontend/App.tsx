@@ -7,6 +7,7 @@ import {useFonts} from 'expo-font';
 declare const require: (path:string)=>number;
 import type {Session} from '@supabase/supabase-js';
 import {activity,callbackUrl,finishCallback,google,revoke,supabase,verify,type Identity} from './src/auth';
+import {isAuthCallback} from './src/callback';
 import {Hero} from './src/Hero';
 const palette={bg:'#faf7f3',paper:'#fffdf9',ink:'#28232c',muted:'#726a75',purple:'#70418b',deep:'#432353',gold:'#b68950',border:'#e8e0e6'};
 const pages=[
@@ -52,7 +53,15 @@ function Root(){
  },[]);
  const retry=useCallback(async()=>{const gen=revision.current;try{const {data,error}=await supabase.auth.getSession();if(gen!==revision.current||logout.current)return;if(error)throw error;await validate(data.session);}catch{if(gen===revision.current){setError('Session indisponible. Réessayez.');setChecking(false);}}},[validate]);
  useEffect(()=>{let live=true;let started=false;const timers=new Set<ReturnType<typeof setTimeout>>();const subscription=supabase.auth.onAuthStateChange((event,session)=>{if(!started||!live||logout.current||event==='INITIAL_SESSION')return;const t=setTimeout(()=>{timers.delete(t);if(live&&!logout.current)void validate(session);},0);timers.add(t);});
- const boot=async()=>{try{if(Platform.OS==='web'&&window.location.pathname==='/auth/callback'){try{await finishCallback(window.location.href);}finally{window.history.replaceState(null,'','/');}}}catch{if(live)setError('Connexion non confirmée. Veuillez réessayer.');}finally{if(live){started=true;await retry();}}};
+ const boot=async()=>{
+   try{
+     if(Platform.OS==='web'&&isAuthCallback(window.location.href)){
+       try{const exchanged=await finishCallback(window.location.href);if(!exchanged)throw new Error('Code de connexion absent. Relancez Google.');}
+       finally{window.history.replaceState(null,'','/');}
+     }
+     if(live){started=true;await retry();}
+   }catch(e){if(live){started=true;setIdentity(null);setChecking(false);setError(e instanceof Error?e.message:'Connexion non confirmée. Relancez Google.');}}
+ };
  void boot();const state=AppState.addEventListener('change',v=>{if(v==='active'&&Date.now()-lastVerified.current>=720000)void retry();});const tick=setInterval(()=>{if(uid.current&&Date.now()-lastVerified.current>=720000)void retry();},60000);
  return()=>{live=false;++revision.current;subscription.data.subscription.unsubscribe();state.remove();clearInterval(tick);timers.forEach(clearTimeout);};
  },[retry,validate]);
