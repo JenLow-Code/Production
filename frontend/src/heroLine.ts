@@ -6,8 +6,14 @@
  * Artwork remains subject to visual acceptance.
  */
 type Point=readonly [number,number];
-export const LOOP_MS=35000;
-const SEGMENT_MS=LOOP_MS/5;
+// Two alternating five-figure passes, each with a distinct composition.
+// Keep the original trace data and the existing 30 FPS renderer.
+export const HOLD_MS=4000;
+export const MORPH_MS=6000;
+export const SEGMENT_MS=HOLD_MS+MORPH_MS;
+const DESKTOP_X=[.75,.61,.80,.52,.70,.46,.73,.56,.78,.43] as const;
+const MOBILE_X=[.72,.60,.79,.53,.70,.44,.74,.57,.79,.42] as const;
+export const LOOP_MS=SEGMENT_MS*DESKTOP_X.length;
 const COUNT=120;
 function trace(raw:number[],bounds:readonly [number,number,number,number]){
  const [x,y,w,h]=bounds;const points:Point[]=[];
@@ -53,35 +59,42 @@ const smooth=(points:Point[]):Point[]=>{
 // More detail per figure without adding an image, font, video or animation library.
 const shapes=motifs.map(m=>({aspect:m.aspect,points:sample(smooth(m.points.map(p=>[p[0]*m.aspect,p[1]])),COUNT)}));
 const leadCount=10,tailCount=8;
-function fullState(idx:number,width:number,height:number,compact:boolean,theta:number):Point[]{
- const shape=shapes[idx], maxH=height*(compact?.55:.80);
+function fullState(slot:number,width:number,height:number,compact:boolean,theta:number):Point[]{
+ const idx=slot%shapes.length;
+ const shape=shapes[idx], maxH=height*(compact?.40:.80);
  const maxW=width*(compact?.46:.31), figH=Math.min(maxH,maxW/shape.aspect);
  const figW=figH*shape.aspect;
- const x=width*(compact?.72:.75)-figW/2,y=height*.88-figH;
+ const requested=width*(compact?MOBILE_X[slot]:DESKTOP_X[slot]);
+ // Keep the text area clear on narrow desktop layouts and all artwork inside
+ // the viewport. On mobile the figure is positioned below the title/subtitle.
+ const minX=compact?12:Math.min(300,width*.40);
+ const maxX=width-12-figW;
+ const x=Math.min(maxX,Math.max(minX,requested-figW/2)),y=height*(compact?.94:.88)-figH;
  const fig=shape.points.map(p=>[x+p[0]*figH,y+p[1]*figH] as Point);
  const start=fig[0],end=fig[fig.length-1];
  const base=height*.82,amp=height*(compact?.065:.125);
- const phase=idx*2*Math.PI/5+theta;
+ const phase=slot*2*Math.PI/DESKTOP_X.length+theta;
  // The lead and tail are also parts of each complete keyframe. All their
  // control coordinates vary continuously, even while the figure is held.
  const lead:Point[]=Array.from({length:leadCount},(_,i)=>{
   const t=i/leadCount;
   const w=Math.sin(Math.PI*t)*amp;
   const yy=mix(base,start[1],t)+w*(Math.sin(t*2*Math.PI+phase)*.72+Math.sin(t*4*Math.PI-phase)*.28);
-  return [mix(-8,start[0],t),yy+Math.sin(theta+idx)*amp*.14*(1-t)];
+  return [mix(-8,start[0],t),yy+Math.sin(theta+slot)*amp*.14*(1-t)];
  });
  const tail:Point[]=Array.from({length:tailCount},(_,i)=>{
   const t=(i+1)/tailCount;
   const yy=mix(end[1],base,t)+Math.sin(Math.PI*t)*amp*.7*Math.sin(t*2*Math.PI-phase);
-  return [mix(end[0],width+8,t),yy+Math.sin(theta-idx)*amp*.14*t];
+  return [mix(end[0],width+8,t),yy+Math.sin(theta-slot)*amp*.14*t];
  });
  return [...lead,...fig,...tail];
 }
 export function linePoints(width:number,height:number,time:number,compact:boolean):Point[]{
- const phase=((time%LOOP_MS)+LOOP_MS)%LOOP_MS,idx=Math.floor(phase/SEGMENT_MS);
- const f=Math.max(0,Math.min(1,(phase%SEGMENT_MS-3500)/3500));
- const t=f*f*(3-2*f),theta=phase/LOOP_MS*Math.PI*2;
- const a=fullState(idx,width,height,compact,theta),b=fullState((idx+1)%5,width,height,compact,theta);
+ const phase=((time%LOOP_MS)+LOOP_MS)%LOOP_MS,slot=Math.floor(phase/SEGMENT_MS);
+ const f=Math.max(0,Math.min(1,(phase%SEGMENT_MS-HOLD_MS)/MORPH_MS));
+ // Quintic easing starts and ends with zero velocity and acceleration.
+ const t=f*f*f*(f*(f*6-15)+10),theta=phase/LOOP_MS*Math.PI*4;
+ const a=fullState(slot,width,height,compact,theta),b=fullState((slot+1)%DESKTOP_X.length,width,height,compact,theta);
  return a.map((p,i)=>[mix(p[0],b[i][0],t),mix(p[1],b[i][1],t)]);
 }
 export function figurePath(width:number,height:number,time:number,compact:boolean):string{
