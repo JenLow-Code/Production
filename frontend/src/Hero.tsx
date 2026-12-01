@@ -7,9 +7,9 @@ export function NavGradient({selected}:{selected:boolean}){
  const id='nav'+useId().replace(/[^a-zA-Z0-9]/g,'');
  return <View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width="100%" height="100%" viewBox="0 0 200 60" preserveAspectRatio="none"><Defs><LinearGradient id={id} x1="0%" y1="0%" x2="100%" y2="100%"><Stop offset="0%" stopColor={selected?'#73207e':'#350d49'}/><Stop offset="100%" stopColor={selected?'#963a8a':'#60176b'}/></LinearGradient></Defs><Rect width="200" height="60" fill={`url(#${id})`}/></Svg></View>;
 }
-export function Hero({title,subtitle,home}:{title:string;subtitle:string;home:boolean}){
+export function Hero({title,subtitle,home,extra}:{title:string;subtitle:string;home:boolean;extra?:React.ReactNode}){
  const {width}=useWindowDimensions();const compact=width<720;
- const h=home?(compact?190:210):(compact?108:128);
+ const h=home?(compact?190:210):(extra?(compact?160:148):(compact?108:128));
  const [frame,setFrame]=useState(0);const [reduced,setReduced]=useState(true);
  useEffect(()=>{let mounted=true;void AccessibilityInfo.isReduceMotionEnabled().then(x=>{if(mounted)setReduced(x);}).catch(()=>{});const sub=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduced);return()=>{mounted=false;sub.remove();};},[]);
  useEffect(()=>{if(!home||reduced){setFrame(0);return;}let handle:number;let start:number|undefined;let last=-Infinity;const tick=(now:number)=>{if(start===undefined)start=now;if(now-last>=1000/30){last=now;setFrame((now-start)%LOOP_MS);}handle=requestAnimationFrame(tick);};handle=requestAnimationFrame(tick);return()=>cancelAnimationFrame(handle);},[home,reduced]);
@@ -21,7 +21,7 @@ export function Hero({title,subtitle,home}:{title:string;subtitle:string;home:bo
    </Defs><Rect width="1200" height="220" fill="url(#base)"/>{home&&<Rect width="1200" height="220" fill="url(#sunset)"/>}</Svg>
   </View>
   {home&&<View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width="100%" height="100%" viewBox={`0 0 ${Math.max(width,320)} ${h}`} preserveAspectRatio="none"><Defs><LinearGradient id="lineGold" x1="0%" y1="0%" x2="100%" y2="0%"><Stop offset="0%" stopColor="#c39051" stopOpacity=".64"/><Stop offset="46%" stopColor="#e9b86b"/><Stop offset="76%" stopColor="#ffe1a3"/><Stop offset="100%" stopColor="#f7d49b"/></LinearGradient></Defs><Path d={figurePath(Math.max(width,320),h,frame,compact)} fill="none" stroke="url(#lineGold)" strokeWidth={compact?1.35:1.55} strokeLinecap="round" strokeLinejoin="round"/></Svg></View>}
-  <View style={[s.words,compact&&s.wordsCompact]}><Text style={[s.title,home&&s.homeTitle,compact&&s.titleCompact]}>{title}</Text><Text style={s.subtitle}>{subtitle}</Text></View>
+  <View style={[s.words,compact&&s.wordsCompact]}><Text style={[s.title,home&&s.homeTitle,compact&&s.titleCompact]}>{title}</Text><Text style={s.subtitle}>{subtitle}</Text>{extra&&<View style={{marginTop:5,alignSelf:'flex-start',zIndex:3}}>{extra}</View>}</View>
  </View>;
 }
 const s=StyleSheet.create({hero:{width:'100%',backgroundColor:'#39104f',overflow:'hidden',justifyContent:'flex-start'},words:{paddingHorizontal:40,paddingTop:30,gap:5,width:'100%',maxWidth:1500,alignSelf:'center'},wordsCompact:{paddingHorizontal:20,paddingTop:20},title:{color:'#fff8ef',fontSize:32,fontWeight:'600',lineHeight:39},homeTitle:{fontSize:40,lineHeight:48},titleCompact:{fontSize:31,lineHeight:38},subtitle:{color:'#f5e1cc',fontSize:15,lineHeight:22}});
