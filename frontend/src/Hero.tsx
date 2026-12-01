@@ -1,7 +1,7 @@
 import React,{useEffect,useId,useState} from 'react';
 import {AccessibilityInfo,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import Svg,{Defs,LinearGradient,RadialGradient,Stop,Path,Rect} from 'react-native-svg';
-import {figurePath} from './heroLine';
+import {figurePath,LOOP_MS} from './heroLine';
 
 export function NavGradient({selected}:{selected:boolean}){
  const id='nav'+useId().replace(/[^a-zA-Z0-9]/g,'');
@@ -12,7 +12,7 @@ export function Hero({title,subtitle,home}:{title:string;subtitle:string;home:bo
  const h=home?(compact?166:210):(compact?108:128);
  const [frame,setFrame]=useState(0);const [reduced,setReduced]=useState(true);
  useEffect(()=>{let mounted=true;void AccessibilityInfo.isReduceMotionEnabled().then(x=>{if(mounted)setReduced(x);}).catch(()=>{});const sub=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduced);return()=>{mounted=false;sub.remove();};},[]);
- useEffect(()=>{if(!home||reduced){setFrame(0);return;}let handle:number;let start:number|undefined;const tick=(now:number)=>{if(start===undefined)start=now;setFrame((now-start)%24000);handle=requestAnimationFrame(tick);};handle=requestAnimationFrame(tick);return()=>cancelAnimationFrame(handle);},[home,reduced]);
+ useEffect(()=>{if(!home||reduced){setFrame(0);return;}let handle:number;let start:number|undefined;let last=-Infinity;const tick=(now:number)=>{if(start===undefined)start=now;if(now-last>=1000/30){last=now;setFrame((now-start)%LOOP_MS);}handle=requestAnimationFrame(tick);};handle=requestAnimationFrame(tick);return()=>cancelAnimationFrame(handle);},[home,reduced]);
  return <View style={[s.hero,{height:h}]}>
   <View pointerEvents="none" style={StyleSheet.absoluteFill}>
    <Svg width="100%" height="100%" viewBox="0 0 1200 220" preserveAspectRatio="none"><Defs>
