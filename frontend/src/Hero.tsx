@@ -9,7 +9,7 @@ export function NavGradient({selected}:{selected:boolean}){
 }
 export function Hero({title,subtitle,home}:{title:string;subtitle:string;home:boolean}){
  const {width}=useWindowDimensions();const compact=width<720;
- const h=home?(compact?166:210):(compact?108:128);
+ const h=home?(compact?190:210):(compact?108:128);
  const [frame,setFrame]=useState(0);const [reduced,setReduced]=useState(true);
  useEffect(()=>{let mounted=true;void AccessibilityInfo.isReduceMotionEnabled().then(x=>{if(mounted)setReduced(x);}).catch(()=>{});const sub=AccessibilityInfo.addEventListener('reduceMotionChanged',setReduced);return()=>{mounted=false;sub.remove();};},[]);
  useEffect(()=>{if(!home||reduced){setFrame(0);return;}let handle:number;let start:number|undefined;let last=-Infinity;const tick=(now:number)=>{if(start===undefined)start=now;if(now-last>=1000/30){last=now;setFrame((now-start)%LOOP_MS);}handle=requestAnimationFrame(tick);};handle=requestAnimationFrame(tick);return()=>cancelAnimationFrame(handle);},[home,reduced]);
