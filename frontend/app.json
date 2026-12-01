@@ -1,0 +1,19 @@
+{
+  "expo": {
+    "name": "JenLow Production",
+    "slug": "jenlow-production",
+    "scheme": "jenlowproduction",
+    "version": "0.1.0",
+    "orientation": "default",
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "ios": {
+      "bundleIdentifier": "net.jenlow.production"
+    },
+    "android": {
+      "package": "net.jenlow.production"
+    }
+  }
+}

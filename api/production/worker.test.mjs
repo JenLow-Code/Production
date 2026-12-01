@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {handle} from './worker.mjs';
+const env={ALLOWED_ORIGIN:'https://production.jenlow.net',SECURITY:{fetch:async r=>Response.json({path:new URL(r.url).pathname,productHeader:r.headers.get('x-product'),auth:r.headers.get('authorization')})}};
+const req=(path,init)=>new Request('https://api-production.jenlow.net'+path,init);
+test('anonymous identity and exchange rejected',async()=>{assert.equal((await handle(req('/core/identity'),env)).status,401);assert.equal((await handle(req('/core/auth/supabase/exchange',{method:'POST'}),env)).status,401);});
+test('allowlisted route and no client product or role forwarding',async()=>{const r=await handle(req('/core/identity',{headers:{authorization:'Bearer test','x-product':'network','x-role':'admin',origin:'https://production.jenlow.net'}}),env);assert.equal(r.status,200);assert.deepEqual(await r.json(),{path:'/v1/auth/me',productHeader:null,auth:'Bearer test'});assert.equal(r.headers.get('access-control-allow-origin'),'https://production.jenlow.net');});
+test('reject foreign origin and private routes',async()=>{assert.equal((await handle(req('/core/identity',{headers:{origin:'https://evil.example'}}),env)).status,403);assert.equal((await handle(req('/v1/admin',{headers:{authorization:'Bearer test'}}),env)).status,404);});
+test('no binding fails closed',async()=>{assert.equal((await handle(req('/core/identity',{headers:{authorization:'Bearer test'}}),{})).status,503);});
+test('preflight only allowed routes',async()=>{assert.equal((await handle(req('/core/identity',{method:'OPTIONS',headers:{origin:'https://production.jenlow.net'}}),env)).status,204);assert.equal((await handle(req('/admin',{method:'OPTIONS'}),env)).status,404);});
